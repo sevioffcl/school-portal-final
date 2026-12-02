@@ -583,7 +583,9 @@ async function joinWithCode(event) {
     setBusy(button, false);
 
     if (error) {
-        showStatus("class-status", error.message, true);
+        showStatus("class-status", error.code === "23505"
+            ? "You are already enrolled in a class. Students can join only one class."
+            : error.message, true);
         return;
     }
 
@@ -591,7 +593,12 @@ async function joinWithCode(event) {
     showStatus("class-status", "", false);
     toggleClassForm(false);
     toast("You joined " + data + ".", false);
-    loadClassList();
+    await loadClassList();
+
+    const joined = Object.keys(classMemberships)[0];
+    if (joined) {
+        openClassDetail(joined);
+    }
 }
 
 async function loadClassList() {
@@ -611,7 +618,7 @@ async function loadClassList() {
     if (!teacher) {
         requests.push(supabaseClient
             .from("class_members")
-            .select("class_id, is_officer, officer_title, can_attendance, can_assignments")
+            .select("class_id, is_officer, officer_title, can_attendance, can_assignments, can_announcements")
             .eq("student_id", currentUserId));
     }
 
@@ -644,6 +651,12 @@ async function loadClassList() {
     }
 
     setClassStat("class-stat-count", classCache.length);
+
+    if (!teacher && Object.keys(classMemberships).length > 0) {
+        // Students may join only one class; the database enforces this too.
+        toggleClassForm(false);
+        document.getElementById("class-form-toggle").hidden = true;
+    }
 
     if (classCache.length === 0) {
         toggleClassForm(true, false);
@@ -752,7 +765,7 @@ async function openClassDetail(id, section) {
     if (!teacher) {
         const { data } = await supabaseClient
             .from("class_members")
-            .select("class_id, is_officer, officer_title, can_attendance, can_assignments")
+            .select("class_id, is_officer, officer_title, can_attendance, can_assignments, can_announcements")
             .eq("class_id", id)
             .eq("student_id", currentUserId)
             .maybeSingle();
@@ -768,10 +781,10 @@ async function openClassDetail(id, section) {
         teacher: teacher,
         owner: teacher && item.owner_id === currentUserId,
         attendance: teacher || (officer && membership.can_attendance),
-        assign: teacher || (officer && membership.can_assignments),
+        assign: teacher || Boolean(membership && membership.can_assignments),
+        post: teacher || Boolean(membership && membership.can_announcements),
         officer: officer
     };
-    access.post = access.assign;
 
     const sections = [["overview", "Overview", "home"], ["assignments", "Assignments", "check"]];
     if (access.attendance) {
@@ -1581,7 +1594,7 @@ function tabOfficers() {
     const box = document.getElementById("class-tab");
 
     box.innerHTML = `
-        ${sectionHead("Students & Officers", "Tick Officer, set a title, then choose what that officer may do. Permissions apply only to officers.")}
+        ${sectionHead("Students & Officers", "Choose what each student may do. Taking attendance also needs Officer ticked.")}
         <section class="panel">
             <div class="class-toolbar">
                 <label class="search-field">
@@ -1606,7 +1619,13 @@ async function loadOfficers() {
     const list = document.getElementById("officer-list");
     const cls = openClass;
 
-    const { data, error } = await supabaseClient.rpc("class_roster", { p_class: cls.id });
+    const results = await Promise.all([
+        supabaseClient.rpc("class_roster", { p_class: cls.id }),
+        // class_roster predates can_announcements, so read it from the table.
+        supabaseClient.from("class_members").select("student_id, can_announcements").eq("class_id", cls.id)
+    ]);
+    const data = results[0].data;
+    const error = results[0].error || results[1].error;
 
     if (openClass !== cls || !document.getElementById("officer-list")) {
         return;
@@ -1620,6 +1639,9 @@ async function loadOfficers() {
         return;
     }
 
+    const announcers = results[1].data
+        .filter(function (m) { return m.can_announcements; })
+        .map(function (m) { return m.student_id; });
     const officers = data.filter(function (s) { return s.is_officer; }).length;
     document.getElementById("officer-count").textContent = classPlural(data.length, "student") + " · " + classPlural(officers, "officer");
 
@@ -1643,6 +1665,7 @@ async function loadOfficers() {
                     <input type="text" data-f="officer_title" value="${safeAttr(student.officer_title || "")}" placeholder="Title, e.g. President" aria-label="Officer title for ${safeAttr(name)}" maxlength="40">
                     <label class="check"><input type="checkbox" data-f="can_attendance"${student.can_attendance ? " checked" : ""}> Takes attendance</label>
                     <label class="check"><input type="checkbox" data-f="can_assignments"${student.can_assignments ? " checked" : ""}> Posts tasks</label>
+                    <label class="check"><input type="checkbox" data-f="can_announcements"${announcers.indexOf(student.student_id) !== -1 ? " checked" : ""}> Posts announcements</label>
                     <button type="button" class="ghost" data-save-officer="${id}" aria-label="Save settings for ${safeAttr(name)}">Save</button>
                 </div>
             </div>
@@ -2070,20 +2093,23 @@ document.addEventListener("click", async function (event) {
 
         setBusy(save, true, "Saving...");
 
-        const { error } = await supabaseClient
+        const { data: saved, error } = await supabaseClient
             .from("class_members")
             .update({
                 is_officer: get("is_officer").checked,
                 officer_title: get("officer_title").value.trim(),
                 can_attendance: get("can_attendance").checked,
-                can_assignments: get("can_assignments").checked
+                can_assignments: get("can_assignments").checked,
+                can_announcements: get("can_announcements").checked
             })
             .eq("class_id", openClass.id)
-            .eq("student_id", save.dataset.saveOfficer);
+            .eq("student_id", save.dataset.saveOfficer)
+            .select("student_id");
 
         setBusy(save, false);
 
-        if (error) {
+        // RLS can block an update without an error, leaving zero rows changed.
+        if (error || !saved || !saved.length) {
             showStatus("officer-status", "Could not save. Please try again.", true);
             return;
         }

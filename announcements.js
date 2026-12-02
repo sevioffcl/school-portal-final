@@ -8,11 +8,11 @@ async function getPostableClasses() {
 
     const { data: mine } = await supabaseClient
         .from("class_members")
-        .select("class_id, is_officer, can_assignments")
+        .select("class_id, can_announcements")
         .eq("student_id", currentUserId);
 
     const allowed = (mine || [])
-        .filter(function (row) { return row.is_officer && row.can_assignments; })
+        .filter(function (row) { return row.can_announcements; })
         .map(function (row) { return row.class_id; });
 
     return all.filter(function (item) {
