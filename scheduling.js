@@ -479,7 +479,7 @@ document.addEventListener("click", async function (event) {
             .eq("id", toggle.dataset.toggleRoom);
 
         if (error) {
-            alert("Could not update the room. Please try again.");
+            toast("Could not update the room. Please try again.");
             return;
         }
 
@@ -493,7 +493,7 @@ document.addEventListener("click", async function (event) {
         return;
     }
 
-    if (!confirm("Remove this entry?")) {
+    if (!await askConfirm("Remove this entry?")) {
         return;
     }
 
@@ -501,7 +501,7 @@ document.addEventListener("click", async function (event) {
     const { error } = await supabaseClient.from(table).delete().eq("id", remove.dataset.id);
 
     if (error) {
-        alert("Could not remove it. It may still be used by a schedule or exam.");
+        toast("Could not remove it. It may still be used by a schedule or exam.");
         return;
     }
 

@@ -341,14 +341,14 @@ document.addEventListener("click", async function (event) {
     const remove = event.target.closest("[data-evdel]");
 
     if (remove) {
-        if (!confirm("Remove this event?")) {
+        if (!await askConfirm("Remove this event?")) {
             return;
         }
 
         const { error } = await supabaseClient.from("events").delete().eq("id", remove.dataset.evdel);
 
         if (error) {
-            alert("Could not remove the event. Please try again.");
+            toast("Could not remove the event. Please try again.");
             return;
         }
 
@@ -359,7 +359,7 @@ document.addEventListener("click", async function (event) {
     const revoke = event.target.closest("[data-evrevoke]");
 
     if (revoke) {
-        if (!confirm("Remove this person's access to add events?")) {
+        if (!await askConfirm("Remove this person's access to add events?")) {
             return;
         }
 
@@ -369,7 +369,7 @@ document.addEventListener("click", async function (event) {
             .eq("user_id", revoke.dataset.evrevoke);
 
         if (error) {
-            alert("Could not remove access. Please try again.");
+            toast("Could not remove access. Please try again.");
             return;
         }
 

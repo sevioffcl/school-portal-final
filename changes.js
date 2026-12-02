@@ -312,14 +312,14 @@ document.addEventListener("click", async function (event) {
         return;
     }
 
-    if (!confirm("Remove this change? The class goes back to its normal schedule.")) {
+    if (!await askConfirm("Remove this change? The class goes back to its normal schedule.")) {
         return;
     }
 
     const { error } = await supabaseClient.from("schedule_changes").delete().eq("id", remove.dataset.chgDel);
 
     if (error) {
-        alert("Could not remove the change. Please try again.");
+        toast("Could not remove the change. Please try again.");
         return;
     }
 

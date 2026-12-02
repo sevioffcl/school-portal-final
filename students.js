@@ -257,7 +257,7 @@ document.addEventListener("click", async function (event) {
         });
 
         if (error) {
-            alert("Could not save the section. Please try again.");
+            toast("Could not save the section. Please try again.");
             return;
         }
 
@@ -270,14 +270,14 @@ document.addEventListener("click", async function (event) {
     if (remove) {
         const student = studentList.find(function (row) { return row.user_id === remove.dataset.studentRemove; });
 
-        if (!student || !confirm("Remove " + student.full_name + "? This will delete their account and cannot be undone.")) {
+        if (!student || !await askConfirm("Remove " + student.full_name + "? This will delete their account and cannot be undone.")) {
             return;
         }
 
         try {
             await callStudentService({ action: "remove", user_id: student.user_id });
         } catch (error) {
-            alert(error.message);
+            toast(error.message);
             return;
         }
 
@@ -290,7 +290,7 @@ document.addEventListener("click", async function (event) {
     if (reset) {
         const student = studentList.find(function (row) { return row.user_id === reset.dataset.studentReset; });
 
-        if (!student || !confirm("Make a new temporary password for " + student.full_name + "? The old password will stop working.")) {
+        if (!student || !await askConfirm("Make a new temporary password for " + student.full_name + "? The old password will stop working.")) {
             return;
         }
 
@@ -299,7 +299,7 @@ document.addEventListener("click", async function (event) {
         try {
             await callStudentService({ action: "reset", user_id: student.user_id, password: password });
         } catch (error) {
-            alert(error.message);
+            toast(error.message);
             return;
         }
 

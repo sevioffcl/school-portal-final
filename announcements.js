@@ -146,7 +146,7 @@ document.addEventListener("click", async function (event) {
             .eq("id", pin.dataset.annPin);
 
         if (error) {
-            alert("Could not update the announcement. Please try again.");
+            toast("Could not update the announcement. Please try again.");
             return;
         }
 
@@ -157,14 +157,14 @@ document.addEventListener("click", async function (event) {
     const remove = event.target.closest("[data-ann-del]");
 
     if (remove) {
-        if (!confirm("Remove this announcement?")) {
+        if (!await askConfirm("Remove this announcement?")) {
             return;
         }
 
         const { error } = await supabaseClient.from("announcements").delete().eq("id", remove.dataset.annDel);
 
         if (error) {
-            alert("Could not remove it. You can only remove announcements you are allowed to manage.");
+            toast("Could not remove it. You can only remove announcements you are allowed to manage.");
             return;
         }
 

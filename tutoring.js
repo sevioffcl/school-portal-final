@@ -183,7 +183,7 @@ document.addEventListener("click", async function (event) {
             .eq("id", status.dataset.id);
 
         if (error) {
-            alert("Could not update the listing. Please try again.");
+            toast("Could not update the listing. Please try again.");
             return;
         }
 
@@ -200,7 +200,7 @@ document.addEventListener("click", async function (event) {
             .eq("id", full.dataset.tutorFull);
 
         if (error) {
-            alert("Could not update the listing. Please try again.");
+            toast("Could not update the listing. Please try again.");
             return;
         }
 
@@ -218,7 +218,7 @@ document.addEventListener("click", async function (event) {
         const { error } = await supabaseClient.from("tutoring_listings").delete().eq("id", remove.dataset.tutorDel);
 
         if (error) {
-            alert("Could not remove the listing. Please try again.");
+            toast("Could not remove the listing. Please try again.");
             return;
         }
 

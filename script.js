@@ -9,6 +9,7 @@ const PAGE_TITLES = {
     exams: "Exam Rooms",
     rooms: "Room Availability",
     map: "Campus Map",
+    study: "Flashcards & Quiz",
 tutoring: "Tutoring",
     "lost-and-found": "Lost and Found",
     reports: "Reports and Suggestions",
@@ -27,6 +28,7 @@ const PAGE_RENDERERS = {
     exams: function () { renderExams(); },
     rooms: function () { renderRooms(); },
     map: function () { renderMap(); },
+    study: function () { renderStudy(); },
 tutoring: function () { renderTutoring(); },
     "lost-and-found": function () { renderLostFound(); },
     reports: function () { renderReports(); },
@@ -42,7 +44,7 @@ function showPage(page) {
     }
 
     currentPage = page;
-
+    if (typeof map3dDispose === "function") map3dDispose();
     document.querySelectorAll("[data-page]").forEach(function (button) {
         const on = button.dataset.page === page;
         button.classList.toggle("active", on);
@@ -58,7 +60,97 @@ function showPage(page) {
     window.scrollTo(0, 0);
 
     PAGE_RENDERERS[page]();
+
+    const heading = document.querySelector("#main-content h2");
+    if (heading) {
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+    }
 }
+
+function toast(message, isError) {
+    const error = isError !== false;
+    let region = document.getElementById("toast-region");
+
+    if (!region) {
+        region = document.createElement("div");
+        region.id = "toast-region";
+        region.setAttribute("aria-live", "polite");
+        document.body.appendChild(region);
+    }
+
+    const item = document.createElement("div");
+    item.className = "toast " + (error ? "bad" : "good");
+    item.setAttribute("role", error ? "alert" : "status");
+
+    const text = document.createElement("span");
+    text.textContent = message;
+
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "toast-close";
+    close.setAttribute("aria-label", "Dismiss");
+    close.textContent = "×";
+    close.addEventListener("click", function () { item.remove(); });
+
+    item.append(text, close);
+    region.appendChild(item);
+
+    if (!error) {
+        setTimeout(function () { item.remove(); }, 4000);
+    }
+}
+
+function askConfirm(message) {
+    const verb = (message.match(/\b(delete|remove|clear)\b/i) || [])[1];
+    const label = verb ? verb[0].toUpperCase() + verb.slice(1).toLowerCase() : "Continue";
+
+    return new Promise(function (resolve) {
+        const dialog = document.createElement("dialog");
+        dialog.className = "confirm-dialog";
+        dialog.setAttribute("aria-labelledby", "confirm-text");
+        dialog.innerHTML = `
+            <form method="dialog">
+                <p id="confirm-text"></p>
+                <div class="confirm-actions">
+                    <button type="submit" value="cancel" class="btn-quiet" autofocus>Cancel</button>
+                    <button type="submit" value="ok" class="btn-solid${verb ? " is-danger" : ""}"></button>
+                </div>
+            </form>`;
+        dialog.querySelector("#confirm-text").textContent = message;
+        dialog.querySelector('[value="ok"]').textContent = label;
+        dialog.addEventListener("close", function () {
+            dialog.remove();
+            resolve(dialog.returnValue === "ok");
+        });
+        document.body.appendChild(dialog);
+        dialog.showModal();
+    });
+}
+
+function labelFields(root) {
+    root.querySelectorAll("input[placeholder], textarea[placeholder]").forEach(function (field) {
+        if (field.closest("label") || field.getAttribute("aria-label") || (field.id && document.querySelector('label[for="' + field.id + '"]'))) {
+            return;
+        }
+
+        const text = field.getAttribute("placeholder");
+
+        if (!field.closest("form.grid-form") || field.type === "search" || /^search/i.test(text)) {
+            field.setAttribute("aria-label", text);
+            return;
+        }
+
+        const label = document.createElement("label");
+        field.replaceWith(label);
+        label.append(text, field);
+        field.removeAttribute("placeholder");
+    });
+}
+
+new MutationObserver(function () {
+    labelFields(document.getElementById("main-content"));
+}).observe(document.getElementById("main-content"), { childList: true, subtree: true });
 
 function greetingWord() {
     const hour = new Date().getHours();
@@ -75,13 +167,40 @@ function firstName(name) {
     return String(name || "").trim().split(/\s+/)[0] || "there";
 }
 
+function heroArtSvg() {
+    return `
+    <svg class="hero-art" viewBox="0 0 220 140" aria-hidden="true">
+        <g class="ha-sun-shape">
+            <circle class="ha-sun" cx="176" cy="34" r="14"/>
+            <g class="ha-sun-rays" stroke-linecap="round">
+                <line x1="176" y1="14" x2="176" y2="9"/>
+                <line x1="176" y1="54" x2="176" y2="59"/>
+                <line x1="156" y1="34" x2="151" y2="34"/>
+                <line x1="196" y1="34" x2="201" y2="34"/>
+                <line x1="162" y1="20" x2="158" y2="16"/>
+                <line x1="190" y1="48" x2="194" y2="52"/>
+                <line x1="190" y1="20" x2="194" y2="16"/>
+                <line x1="162" y1="48" x2="158" y2="52"/>
+            </g>
+        </g>
+        <path class="ha-moon-shape" d="M188 20 A20 20 0 1 0 188 48 A13 13 0 1 1 188 20Z"/>
+        <g class="fm-balloon"><path class="ha-bal" d="M60 20c14 0 17 12 14 19-3 8-9 12-11 15h-6c-2-3-8-7-11-15-3-7 0-19 14-19Z"/><path class="ha-bal-s" d="M60 20c5 0 6 13 5 20-1 7-3 11-3 14h-4c0-3-2-7-3-14-1-7 0-20 5-20Z"/><rect class="ha-basket" x="57" y="57" width="6" height="5" rx="1"/></g>
+        <path class="ha-hill2" d="M0 104c40-22 90-24 130-10s70 6 90-6v52H0Z"/>
+        <path class="ha-hill1" d="M0 118c50-14 100-10 140 2s60 8 80 0v20H0Z"/>
+        <g class="ha-tree"><path d="M30 86l10 22H20Z"/><path d="M190 90l9 18h-18Z"/><path d="M160 98l8 16h-16Z"/></g>
+    </svg>
+    `;
+}
+
 function renderDashboard() {
     const content = document.getElementById("main-content");
     const teacher = currentRole === "teacher";
     const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 
     content.innerHTML = `
-        <section class="hero">
+      <div class="dash-layout">
+       <div class="dash-main">
+        <section class="hero" style="order:1">
             <div class="hero-copy">
                 <span class="pill-tag">${safe(today)}</span>
                 <h2 class="hero-title">${greetingWord()}, ${safe(firstName(currentProfile && currentProfile.full_name))}!</h2>
@@ -89,31 +208,10 @@ function renderDashboard() {
                     ? "Here is what is happening in your classes and around campus today."
                     : "Here is your day at a glance. Stay on top of classes, tasks and school news."}</p>
             </div>
-            <svg class="hero-art" viewBox="0 0 220 140" aria-hidden="true">
-                <!-- Sun (light mode) -->
-                <g class="ha-sun-shape">
-                    <circle class="ha-sun" cx="176" cy="34" r="14"/>
-                    <g class="ha-sun-rays" stroke-linecap="round">
-                        <line x1="176" y1="14" x2="176" y2="9"/>
-                        <line x1="176" y1="54" x2="176" y2="59"/>
-                        <line x1="156" y1="34" x2="151" y2="34"/>
-                        <line x1="196" y1="34" x2="201" y2="34"/>
-                        <line x1="162" y1="20" x2="158" y2="16"/>
-                        <line x1="190" y1="48" x2="194" y2="52"/>
-                        <line x1="190" y1="20" x2="194" y2="16"/>
-                        <line x1="162" y1="48" x2="158" y2="52"/>
-                    </g>
-                </g>
-                <!-- Moon (dark mode) -->
-                <path class="ha-moon-shape" d="M188 20 A20 20 0 1 0 188 48 A13 13 0 1 1 188 20Z"/>
-                <g class="fm-balloon"><path class="ha-bal" d="M60 20c14 0 17 12 14 19-3 8-9 12-11 15h-6c-2-3-8-7-11-15-3-7 0-19 14-19Z"/><path class="ha-bal-s" d="M60 20c5 0 6 13 5 20-1 7-3 11-3 14h-4c0-3-2-7-3-14-1-7 0-20 5-20Z"/><rect class="ha-basket" x="57" y="57" width="6" height="5" rx="1"/></g>
-                <path class="ha-hill2" d="M0 104c40-22 90-24 130-10s70 6 90-6v52H0Z"/>
-                <path class="ha-hill1" d="M0 118c50-14 100-10 140 2s60 8 80 0v20H0Z"/>
-                <g class="ha-tree"><path d="M30 86l10 22H20Z"/><path d="M190 90l9 18h-18Z"/><path d="M160 98l8 16h-16Z"/></g>
-            </svg>
+            ${heroArtSvg()}
         </section>
 
-        <div class="stat-grid">
+        <div class="stat-grid" style="order:2">
             <button type="button" class="stat-tile tone-blue" data-goto="schedules">
                 <svg class="ico"><use href="#i-clock"/></svg>
                 <strong id="stat-classes">–</strong>
@@ -136,7 +234,7 @@ function renderDashboard() {
             </button>
         </div>
 
-        <div class="quick-row">
+        <div class="quick-row" style="order:3">
             <button type="button" class="quick" data-goto="map"><svg class="ico"><use href="#i-map"/></svg>Campus map</button>
             <button type="button" class="quick" data-goto="rooms"><svg class="ico"><use href="#i-door"/></svg>Find a free room</button>
             <button type="button" class="quick" data-goto="tutoring"><svg class="ico"><use href="#i-cap"/></svg>Tutoring</button>
@@ -144,8 +242,8 @@ function renderDashboard() {
             <button type="button" class="quick" data-goto="reports"><svg class="ico"><use href="#i-flag"/></svg>Send a report</button>
         </div>
 
-        <div class="dash-grid">
-            <section class="panel span-2">
+        <div class="dash-grid" style="order:4">
+            <section class="panel" style="order:4">
                 <div class="panel-head">
                     <h3>Today's classes</h3>
                     <button type="button" class="ghost" data-goto="schedules">Full schedule</button>
@@ -153,19 +251,7 @@ function renderDashboard() {
                 <div id="dash-schedule"><p class="empty">Loading...</p></div>
             </section>
 
-            <section class="panel todo-app" id="dashboard-todo">
-                <div class="panel-head">
-                    <h3>To-Do List</h3>
-                </div>
-                <div class="todo-input">
-                    <input type="text" id="input-box" placeholder="Add a new task" aria-label="New task">
-                    <button id="add-button">Add</button>
-                </div>
-                <ul id="list-container"></ul>
-                <p class="hint todo-hint">Tap a task to tick it off. Tasks are saved on this device.</p>
-            </section>
-
-            <section class="panel span-2">
+            <section class="panel" style="order:6">
                 <div class="panel-head">
                     <h3>Latest announcements</h3>
                     <button type="button" class="ghost" data-goto="announcements">See all</button>
@@ -173,64 +259,32 @@ function renderDashboard() {
                 <div id="dash-announcements"><p class="empty">Loading...</p></div>
             </section>
 
-            <section class="panel">
+            <section class="panel" id="dashboard-calendar" style="order:8"></section>
+            <section class="panel" id="dashboard-cork" style="order:10"></section>
+        </div>
+       </div>
+
+       <div class="dash-rail" role="complementary" aria-label="Your tasks and upcoming events">
+            <section class="panel todo-app" id="dashboard-todo" style="order:5"></section>
+
+            <section class="panel" style="order:7">
                 <div class="panel-head">
                     <h3>Upcoming events</h3>
                     <button type="button" class="ghost" data-goto="calendar">Calendar</button>
                 </div>
                 <div id="dash-events"><p class="empty">Loading...</p></div>
             </section>
-        </div>
-    `;
 
-    const inputBox = document.getElementById("input-box");
-    const listContainer = document.getElementById("list-container");
-    const addButton = document.getElementById("add-button");
+            <section class="panel" id="dashboard-activities" style="order:9"></section>
+       </div>
+      </div>
+    `;
 
     loadTodaySchedule("dash-schedule");
     loadAnnouncements("dash-announcements", 3, false);
     loadUpcomingEvents("dash-events");
     loadDashboardStats();
-
-    loadTodos().forEach(function (item) {
-        addTodoItem(listContainer, item.text, item.done);
-    });
-    updateTaskStat();
-
-    function addFromInput() {
-        const text = inputBox.value.trim();
-
-        if (text === "") {
-            inputBox.focus();
-            inputBox.classList.add("shake");
-            setTimeout(function () { inputBox.classList.remove("shake"); }, 400);
-            return;
-        }
-
-        addTodoItem(listContainer, text, false);
-        inputBox.value = "";
-        saveTodos();
-    }
-
-    addButton.addEventListener("click", addFromInput);
-
-    inputBox.addEventListener("keydown", function (e) {
-        if (e.key === "Enter") {
-            addFromInput();
-        }
-    });
-
-    listContainer.addEventListener("click", function (e) {
-        if (e.target.tagName === "LI") {
-            e.target.classList.toggle("checked");
-            saveTodos();
-        }
-
-        if (e.target.tagName === "SPAN") {
-            e.target.parentElement.remove();
-            saveTodos();
-        }
-    });
+    renderPlanner();
 }
 
 async function loadDashboardStats() {
@@ -254,15 +308,6 @@ async function loadDashboardStats() {
     });
 }
 
-function updateTaskStat() {
-    const element = document.getElementById("stat-tasks");
-    if (!element) {
-        return;
-    }
-    const left = document.querySelectorAll("#list-container li:not(.checked)").length;
-    element.textContent = String(left);
-}
-
 document.addEventListener("click", function (event) {
     const target = event.target.closest("[data-goto]");
 
@@ -283,48 +328,6 @@ document.addEventListener("click", function (event) {
 
     showPage(page);
 });
-
-function todoKey() {
-    return "todo-" + currentUserId;
-}
-
-function loadTodos() {
-    try {
-        return JSON.parse(localStorage.getItem(todoKey())) || [];
-    } catch (error) {
-        return [];
-    }
-}
-
-function saveTodos() {
-    const items = Array.from(document.querySelectorAll("#list-container li")).map(function (li) {
-        return { text: li.firstChild.textContent, done: li.classList.contains("checked") };
-    });
-
-    updateTaskStat();
-
-    try {
-        localStorage.setItem(todoKey(), JSON.stringify(items));
-    } catch (error) {
-        return;
-    }
-}
-
-function addTodoItem(listContainer, text, done) {
-    const li = document.createElement("li");
-    li.appendChild(document.createTextNode(text));
-
-    if (done) {
-        li.classList.add("checked");
-    }
-
-    const span = document.createElement("span");
-    span.textContent = "×";
-    span.setAttribute("aria-label", "Delete task");
-
-    li.appendChild(span);
-    listContainer.appendChild(li);
-}
 
 const SUPABASE_URL = "https://ucgfplbnhnjkpdowjagf.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_J9qFoCii3HEl25i-1BJN3Q_sEKZC-qe";
@@ -479,7 +482,7 @@ function applyTheme(theme) {
 
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-        meta.setAttribute("content", dark ? "#10241a" : "#2f8a57");
+        meta.setAttribute("content", dark ? "#15181b" : "#ffffff");
     }
 }
 

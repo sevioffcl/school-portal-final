@@ -109,12 +109,47 @@ async function loadMyReports() {
                 <td><span class="badge ${statusClass(row.status)}">${row.status}</span></td>
                 <td>${safe(row.response)}</td>
                 <td>${photoThumb(reportUrls[row.evidence_path])}</td>
+                <td>${nameCell(row)}</td>
+                <td><button class="ghost danger" data-remove-report="${row.id}">Remove</button></td>
             </tr>
         `;
     });
 
-    box.innerHTML = buildTable(["Date", "Type", "Title", "Status", "Teacher reply", "Photo"], rows);
+    box.innerHTML = buildTable(["Date", "Type", "Title", "Status", "Teacher reply", "Photo", "My name", ""], rows);
 }
+
+function nameCell(row) {
+    if (row.is_anonymous) {
+        return `<span class="hint">Hidden</span> <button class="ghost" data-share-name="${row.id}">Share my name with staff</button>`;
+    }
+
+    if (row.name_shared_at) {
+        return `<span class="hint">Shared on ${row.name_shared_at.slice(0, 10)}</span>`;
+    }
+
+    return `<span class="hint">Visible</span>`;
+}
+
+document.addEventListener("click", async function (event) {
+    const share = event.target.closest("[data-share-name]");
+
+    if (!share) {
+        return;
+    }
+
+    if (!await askConfirm("Teachers will see your name on this report. This cannot be undone. Continue?")) {
+        return;
+    }
+
+    const { error } = await supabaseClient.rpc("share_report_name", { p_id: share.dataset.shareName });
+
+    if (error) {
+        toast("Could not share your name. Please try again.");
+        return;
+    }
+
+    loadMyReports();
+});
 
 async function renderReportInbox() {
     const content = document.getElementById("main-content");
@@ -183,6 +218,7 @@ function drawInbox() {
                     <span class="badge">${row.kind}</span>
                     <span class="badge ${statusClass(row.status)}">${row.status}</span>
                     <span class="hint">${row.created_at.slice(0, 10)} by ${row.is_anonymous ? "Anonymous" : safe(row.reporter_name)}</span>
+                    ${row.name_shared_at ? `<span class="badge">Name shared on ${row.name_shared_at.slice(0, 10)}</span>` : ""}
                 </div>
                 <h4>${safe(row.subject)}</h4>
                 <p>${safe(row.details)}</p>
@@ -197,6 +233,7 @@ function drawInbox() {
                     </select>
                     <textarea data-f="response" placeholder="Reply to the student (optional)">${safe(row.response)}</textarea>
                     <button class="ghost" data-save-report="${row.id}">Save</button>
+                    <button class="ghost danger" data-remove-report="${row.id}">Remove</button>
                 </div>
             </div>
         `;
@@ -219,7 +256,7 @@ document.addEventListener("click", async function (event) {
     });
 
     if (error) {
-        alert("Could not save. Please try again.");
+        toast("Could not save. Please try again.");
         return;
     }
 
@@ -229,5 +266,33 @@ document.addEventListener("click", async function (event) {
         reportCache = data;
         reportUrls = await signedPhotoUrls("report-evidence", data.map(function (row) { return row.evidence_path; }));
         drawInbox();
+    }
+});
+
+document.addEventListener("click", async function (event) {
+    const btn = event.target.closest("[data-remove-report]");
+
+    if (!btn) {
+        return;
+    }
+
+    if (!await askConfirm("Are you sure you want to remove this submission? This cannot be undone.")) {
+        return;
+    }
+
+    const id = btn.dataset.removeReport;
+
+    const { error } = await supabaseClient.rpc("delete_report", { p_id: id });
+
+    if (error) {
+        toast("Could not remove. Please try again.");
+        return;
+    }
+
+    if (currentRole === "teacher") {
+        reportCache = reportCache.filter(function (r) { return String(r.id) !== id; });
+        drawInbox();
+    } else {
+        loadMyReports();
     }
 });

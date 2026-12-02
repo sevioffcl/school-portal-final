@@ -70,8 +70,13 @@ async function renderMap() {
     const times = mapDefaultTimes();
     const today = new Date().toLocaleDateString("en-CA");
 
+    map3dDispose();
     selectedArea = "";
     mapState = {};
+
+    const buildings = MAP_AREAS
+        .map(function (area) { return area.building; })
+        .filter(function (name, i, all) { return all.indexOf(name) === i; });
 
     content.innerHTML = `
         <h2>Campus Map</h2>
@@ -86,6 +91,31 @@ async function renderMap() {
         <p id="map-status" class="status"></p>
         <div id="map-admin"></div>
 
+        <div class="map-toolbar">
+            <label>Find a room
+                <input type="search" id="map-search" placeholder="Room or building name" autocomplete="off">
+            </label>
+            <label>Building
+                <select id="map-cat">
+                    <option value="">All buildings</option>
+                    ${buildings.map(function (name) { return `<option value="${safe(name)}">${safe(name)}</option>`; }).join("")}
+                </select>
+            </label>
+            <label>Status
+                <select id="map-filter-status">
+                    <option value="">Any status</option>
+                    ${Object.keys(MAP_STATUS_TEXT).map(function (key) { return `<option value="${key}">${MAP_STATUS_TEXT[key]}</option>`; }).join("")}
+                </select>
+            </label>
+            <div class="map-view" role="group" aria-label="Map view">
+                <button type="button" class="ghost" data-map-view="3d" aria-pressed="true">3D</button>
+                <button type="button" class="ghost" data-map-view="2d" aria-pressed="false">2D</button>
+            </div>
+        </div>
+
+        <div class="map-layout">
+        <div id="map-wrap" data-view="3d">
+        <div id="map3d" class="map3d" tabindex="0" aria-label="3D campus map. Drag to rotate, right-drag or two fingers to pan, scroll or pinch to zoom. Arrow keys pan, plus and minus zoom, R resets. Use the room list to pick a building with the keyboard."></div>
         <div class="map-scroll"><div id="map-box"></div></div>
 
         <div class="map-legend">
@@ -98,11 +128,16 @@ async function renderMap() {
             <span><i class="sw road"></i>Walkway</span>
             <span><i class="sw pin"></i>Landmark</span>
         </div>
+        </div>
 
-        <div id="map-panel"></div>
+        <div class="map-side">
+            <div id="map-panel"><div class="map-panel"><p class="empty">Select a building on the map or in the list to see its details.</p></div></div>
 
-        <h3 class="sub">All rooms</h3>
-        <div id="map-chips" class="map-chips"></div>
+            <h3 class="sub">All rooms</h3>
+            <div id="map-chips" class="map-chips"></div>
+            <p id="map-none" class="empty" hidden>No rooms match these filters.</p>
+        </div>
+        </div>
     `;
 
     document.getElementById("map-form").addEventListener("submit", function (event) {
@@ -110,7 +145,87 @@ async function renderMap() {
         refreshMap();
     });
 
+    ["map-search", "map-cat", "map-filter-status"].forEach(function (id) {
+        document.getElementById(id).addEventListener("input", mapApplyFilter);
+    });
+    document.getElementById("map-search").addEventListener("keydown", function (event) {
+        if (event.key !== "Enter") {
+            return;
+        }
+        event.preventDefault();
+        const first = document.querySelector("#map-chips .map-chip:not([hidden])");
+        if (first) {
+            showMapPanel(first.dataset.area);
+        }
+    });
+    document.querySelectorAll("[data-map-view]").forEach(function (button) {
+        button.addEventListener("click", function () { mapSetView(button.dataset.mapView); });
+    });
+
+    if (map3dSupported()) {
+        map3dInit(document.getElementById("map3d"));
+    } else {
+        mapFallback2d("This device cannot show the 3D map, so the flat map is shown instead.");
+    }
+
     await refreshMap();
+}
+
+function mapSetView(view) {
+    const wrap = document.getElementById("map-wrap");
+    if (!wrap) {
+        return;
+    }
+    wrap.dataset.view = view;
+    document.querySelectorAll("[data-map-view]").forEach(function (button) {
+        button.setAttribute("aria-pressed", String(button.dataset.mapView === view));
+    });
+}
+
+function mapFallback2d(message) {
+    mapSetView("2d");
+    const button = document.querySelector('[data-map-view="3d"]');
+    if (button) {
+        button.disabled = true;
+        button.title = message;
+    }
+    showStatus("map-status", message, false);
+}
+
+function mapMatches(area) {
+    const text = field("map-search").trim().toLowerCase();
+    const category = field("map-cat");
+    const status = field("map-filter-status");
+    const state = mapState[area.key];
+    const roomBuilding = state && state.room && state.room.building ? state.room.building.toLowerCase() : "";
+
+    return (!text || area.name.toLowerCase().indexOf(text) !== -1 || area.building.toLowerCase().indexOf(text) !== -1 || roomBuilding.indexOf(text) !== -1)
+        && (!category || area.building === category)
+        && (!status || (state && state.status === status));
+}
+
+function mapApplyFilter() {
+    if (!document.getElementById("map-search")) {
+        return;
+    }
+    const hidden = [];
+
+    MAP_AREAS.forEach(function (area) {
+        const match = mapMatches(area);
+        if (!match) {
+            hidden.push(area.key);
+        }
+        document.querySelectorAll('[data-area="' + area.key + '"]').forEach(function (element) {
+            if (element.classList.contains("map-chip")) {
+                element.hidden = !match;
+            } else {
+                element.classList.toggle("dim", !match);
+            }
+        });
+    });
+
+    document.getElementById("map-none").hidden = hidden.length < MAP_AREAS.length;
+    map3dFilter(hidden);
 }
 
 function to12h(time24) {
@@ -381,6 +496,7 @@ function drawMap() {
             ${buildings}
         </svg>
     `;
+    map3dPaint();
 }
 
 function drawChips() {
@@ -388,6 +504,7 @@ function drawChips() {
         const state = mapState[area.key];
         return `<div class="map-chip ${state.status}${area.key === selectedArea ? " selected" : ""}" data-area="${area.key}" tabindex="0" role="button">${area.name}</div>`;
     }).join("");
+    mapApplyFilter();
 }
 
 function drawAdmin() {
@@ -444,6 +561,7 @@ async function showMapPanel(key) {
     document.querySelectorAll("[data-area]").forEach(function (element) {
         element.classList.toggle("selected", element.dataset.area === key);
     });
+    map3dSelect(key);
 
     const area = MAP_AREAS.find(function (item) { return item.key === key; });
     const state = mapState[key];
@@ -461,7 +579,7 @@ async function showMapPanel(key) {
             <h3>${safe(area.name)}</h3>
             <div class="report-top">
                 <span class="badge ${badge}">${MAP_STATUS_TEXT[state.status]}</span>
-                ${state.room && state.room.building ? `<span class="hint">${safe(state.room.building)}</span>` : ""}
+                <span class="hint">${safe((state.room && state.room.building) || area.building)}</span>
                 ${state.room && state.room.capacity ? `<span class="hint">${state.room.capacity} seats</span>` : ""}
             </div>
     `;
@@ -552,7 +670,7 @@ async function showMapPanel(key) {
     panel.innerHTML = html + `</div>`;
 }
 
-document.addEventListener("click", function (event) {
+document.addEventListener("click", async function (event) {
     const area = event.target.closest("[data-area]");
 
     if (area) {
@@ -565,7 +683,7 @@ document.addEventListener("click", function (event) {
             return mapState[item.key] && mapState[item.key].status === "missing";
         }).map(function (item) { return item.key; });
 
-        if (confirm("Add " + missing.length + " rooms named after the map? Building names can be changed later.")) {
+        if (await askConfirm("Add " + missing.length + " rooms named after the map? Building names can be changed later.")) {
             addMapRooms(missing);
         }
         return;

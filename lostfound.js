@@ -172,7 +172,7 @@ document.addEventListener("click", async function (event) {
             .eq("id", change.dataset.id);
 
         if (error) {
-            alert("Could not update the item. Please try again.");
+            toast("Could not update the item. Please try again.");
             return;
         }
 
@@ -183,14 +183,14 @@ document.addEventListener("click", async function (event) {
     const remove = event.target.closest("[data-lf-del]");
 
     if (remove) {
-        if (!confirm("Remove this item?")) {
+        if (!await askConfirm("Remove this item?")) {
             return;
         }
 
         const { error } = await supabaseClient.from("lost_found").delete().eq("id", remove.dataset.lfDel);
 
         if (error) {
-            alert("Could not remove the item. Please try again.");
+            toast("Could not remove the item. Please try again.");
             return;
         }
 
